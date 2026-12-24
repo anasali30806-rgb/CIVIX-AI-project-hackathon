@@ -1,0 +1,100 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function isAssignedOfficer(data) {
+      return signedIn()
+        && request.auth.token.departmentId != null
+        && data.assignedDepartmentId == request.auth.token.departmentId;
+    }
+
+    match /profiles/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.role == 'citizen'
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.neighborhood is string
+        && request.resource.data.neighborhood.size() <= 120
+        && request.resource.data.preferredLanguage in ['English', 'Urdu', 'Roman Urdu']
+        && request.resource.data.productUpdates is bool
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'neighborhood',
+          'preferredLanguage', 'productUpdates', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.neighborhood is string
+        && request.resource.data.neighborhood.size() <= 120
+        && request.resource.data.preferredLanguage in ['English', 'Urdu', 'Roman Urdu']
+        && request.resource.data.productUpdates is bool
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'neighborhood', 'preferredLanguage', 'productUpdates', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /complaints/{complaintId} {
+      allow create: if signedIn()
+        && request.auth.token.email_verified == true
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.trackingId is string
+        && request.resource.data.trackingId.matches('CVX-[A-F0-9]{8}')
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 90
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 600
+        && request.resource.data.category in [
+          'Water & rain', 'Transportation', 'Public safety',
+          'Clean city', 'Energy', 'Community welfare'
+        ]
+        && request.resource.data.area is string
+        && request.resource.data.area.size() > 0
+        && request.resource.data.area.size() <= 120
+        && request.resource.data.landmark is string
+        && request.resource.data.landmark.size() <= 120
+        && request.resource.data.status == 'Submitted'
+        && request.resource.data.priority == 'Normal'
+        && request.resource.data.imagePaths is list
+        && request.resource.data.imagePaths.size() <= 4
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'userId', 'trackingId', 'title', 'description', 'category',
+          'area', 'landmark', 'imagePaths', 'status', 'priority',
+          'createdAt', 'updatedAt'
+        ]);
+      allow read: if signedIn()
+        && (resource.data.userId == request.auth.uid
+          || isAdmin()
+          || isAssignedOfficer(resource.data));
+      allow update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
